@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SOC Ticket Assignment Console</title>
+<style>
+  :root {
+    --bg:       #0d1117;
+    --surface:  #161b22;
+    --border:   #30363d;
+    --muted:    #8b949e;
+    --text:     #e6edf3;
+    --subtext:  #c9d1d9;
+    --blue:     #58a6ff;
+    --green:    #3fb950;
+    --yellow:   #d29922;
+    --red:      #f85149;
+    --purple:   #bc8cff;
+    --orange:   #ffa657;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--subtext); min-height: 100vh; }
+  a { color: var(--blue); }
+
+  /* ── Top bar ── */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar-left { display: flex; align-items: center; gap: 14px; }
+  .logo { font-size: 1.15rem; font-weight: 700; color: var(--blue); letter-spacing: .5px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: 20px; font-size: .78rem; font-weight: 600;
+  }
+  .pill-green  { background: #0d2818; color: var(--green);  border: 1px solid var(--green); }
+  .pill-yellow { background: #2a200a; color: var(--yellow); border: 1px solid var(--yellow); }
+  .pill-blue   { background: #0d1e38; color: var(--blue);   border: 1px solid var(--blue); }
+  .pill-red    { background: #2a0e0e; color: var(--red);    border: 1px solid var(--red); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .dot-pulse { animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .topbar-right { display: flex; align-items: center; gap: 18px; font-size: .82rem; color: var(--muted); }
+  .countdown-mini { font-variant-numeric: tabular-nums; }
+  .ctrl-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 16px; border-radius: 6px; border: none;
+    font-size: .82rem; font-weight: 600; cursor: pointer; transition: opacity .15s;
+  }
+  .ctrl-btn:hover { opacity: .85; }
+  .ctrl-btn.running { background: #2a0e0e; color: var(--red);   border: 1px solid var(--red); }
+  .ctrl-btn.paused  { background: #0d2818; color: var(--green); border: 1px solid var(--green); }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); background: var(--surface); padding: 0 24px; }
+  .tab {
+    padding: 12px 18px; font-size: .85rem; font-weight: 500; cursor: pointer;
+    color: var(--muted); border-bottom: 2px solid transparent; transition: all .15s;
+    user-select: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+  /* ── Layout ── */
+  .page { padding: 24px; display: none; }
+  .page.active { display: block; }
+
+  .grid-2 { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 20px;
+  }
+  .card + .card { margin-top: 16px; }
+  .card-title {
+    font-size: .7rem; text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--muted); margin-bottom: 14px; font-weight: 600;
+  }
+
+  /* ── Live page ── */
+  .shift-name { font-size: 1.5rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .shift-meta { font-size: .82rem; color: var(--muted); }
+  .shift-meta span { color: var(--subtext); }
+  .big-number { font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--blue); }
+  .big-label  { font-size: .78rem; color: var(--muted); margin-top: 2px; }
+
+  .eng-row { margin-bottom: 14px; }
+  .eng-header { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: .83rem; }
+  .eng-id     { color: var(--text); font-family: monospace; }
+  .eng-count  { color: var(--blue); font-weight: 600; }
+  .bar-bg     { background: #21262d; border-radius: 4px; height: 7px; overflow: hidden; }
+  .bar-fill   { height: 100%; border-radius: 4px; transition: width .4s ease; }
+  .bar-shift  { background: var(--blue); }
+  .bar-day    { background: var(--purple); }
+  .bar-legend { display: flex; gap: 14px; margin-top: 10px; font-size: .75rem; color: var(--muted); }
+  .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+
+  /* Log */
+  .log-wrap { max-height: 430px; overflow-y: auto; }
+  .log-header {
+    display: grid; grid-template-columns: 75px 110px 1fr 130px 28px;
+    gap: 10px; padding: 0 0 8px; font-size: .72rem; text-transform: uppercase;
+    letter-spacing: .8px; color: var(--muted); border-bottom: 1px solid var(--border);
+  }
+  .log-row {
+    display: grid; grid-template-columns: 75px 110px 1fr 130px 28px;
+    gap: 10px; padding: 9px 0; border-bottom: 1px solid #1c2128;
+    font-size: .82rem; align-items: center; font-family: monospace;
+  }
+  .log-time    { color: var(--muted); }
+  .log-ticket  { color: var(--blue); }
+  .log-subject { color: var(--subtext); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .log-eng     { color: var(--green); }
+  .log-ok      { color: var(--green); text-align: center; }
+  .log-err     { color: var(--red);   text-align: center; }
+  .empty { color: var(--muted); font-size: .85rem; text-align: center; padding: 32px 0; }
+
+  /* ── Roster page ── */
+  .month-nav { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .month-btn {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: .85rem;
+  }
+  .month-btn:hover { border-color: var(--blue); }
+  .month-label { font-size: 1rem; font-weight: 600; color: var(--text); min-width: 100px; text-align: center; }
+
+  .roster-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  .roster-table th, .roster-table td { padding: 8px 12px; border: 1px solid var(--border); text-align: left; }
+  .roster-table th { background: #1c2128; color: var(--muted); font-weight: 600; font-size: .75rem; text-transform: uppercase; }
+  .roster-table tr.today-row td { background: #0d1e38; }
+  .roster-table tr.active-shift-row td { background: #0d2818; }
+  .roster-table td.day-col { color: var(--muted); font-family: monospace; width: 50px; }
+  .eng-chip {
+    display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .75rem;
+    font-family: monospace; margin: 2px 2px;
+  }
+  .chip-morning   { background: #1a3a1a; color: var(--green);  }
+  .chip-afternoon { background: #2a2a0a; color: var(--yellow); }
+  .chip-night     { background: #0d1e38; color: var(--blue);   }
+
+  /* ── Upload page ── */
+  .upload-status { display: flex; gap: 20px; margin-bottom: 24px; }
+  .status-card { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .status-label { font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 8px; }
+  .status-month { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: 6px; }
+  .status-badge { font-size: .8rem; }
+
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: 10px;
+    padding: 48px; text-align: center; cursor: pointer; transition: border-color .2s;
+    margin-bottom: 16px;
+  }
+  .drop-zone.drag-over { border-color: var(--blue); background: #0d1e38; }
+  .drop-zone:hover { border-color: var(--muted); }
+  .drop-icon { font-size: 2rem; margin-bottom: 10px; }
+  .drop-text { color: var(--muted); font-size: .9rem; }
+  .drop-text span { color: var(--blue); text-decoration: underline; cursor: pointer; }
+
+  #file-input { display: none; }
+
+  .preview-box {
+    background: #0d1117; border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; font-family: monospace; font-size: .78rem; color: var(--subtext);
+    max-height: 200px; overflow-y: auto; white-space: pre; display: none; margin-bottom: 16px;
+  }
+
+  .month-input-row { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .month-input {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 12px; border-radius: 6px; font-size: .9rem; width: 160px;
+  }
+  .month-input:focus { outline: none; border-color: var(--blue); }
+
+  .btn {
+    padding: 8px 20px; border-radius: 6px; border: none; cursor: pointer;
+    font-size: .88rem; font-weight: 600; transition: opacity .15s;
+  }
+  .btn:hover { opacity: .85; }
+  .btn-primary { background: var(--blue);  color: #000; }
+  .btn-success { background: var(--green); color: #000; }
+  .btn-danger  { background: var(--red);   color: #fff; }
+
+  .upload-msg { margin-top: 12px; padding: 10px 14px; border-radius: 6px; font-size: .85rem; display: none; }
+  .upload-msg.ok  { background: #0d2818; color: var(--green); border: 1px solid var(--green); }
+  .upload-msg.err { background: #2a0e0e; color: var(--red);   border: 1px solid var(--red); }
+
+  /* ── Stats page ── */
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+  .stat-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .stat-tile-label { font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 6px; }
+  .stat-tile-value { font-size: 1.8rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat-tile-sub   { font-size: .75rem; color: var(--muted); margin-top: 2px; }
+
+  .eng-stat-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 0; border-bottom: 1px solid #1c2128;
+  }
+  .eng-stat-id    { font-family: monospace; font-size: .85rem; color: var(--text); width: 120px; flex-shrink: 0; }
+  .eng-stat-bars  { flex: 1; }
+  .eng-stat-vals  { font-family: monospace; font-size: .82rem; color: var(--muted); width: 100px; text-align: right; flex-shrink: 0; }
+  .eng-stat-vals span { color: var(--text); }
+
+  /* ── System page ── */
+  .sys-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #1c2128; font-size: .85rem; }
+  .sys-key { color: var(--muted); }
+  .sys-val { color: var(--text); font-family: monospace; }
+  .sys-val.ok  { color: var(--green); }
+  .sys-val.err { color: var(--red); }
+
+  .error-box { background: #2a0e0e; border: 1px solid var(--red); border-radius: 8px; padding: 14px; font-family: monospace; font-size: .82rem; color: var(--red); margin-top: 16px; display: none; }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-left">
+    <div class="logo">🛡 SOC Assignment Console</div>
+    <div id="shift-pill" class="pill pill-green">
+      <span class="dot dot-pulse" id="status-dot" style="background:var(--green)"></span>
+      <span id="shift-pill-text">—</span>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <span>Next poll: <span class="countdown-mini" id="countdown-top">—</span>s</span>
+    <span>Today: <strong id="total-top" style="color:var(--text)">0</strong> assigned</span>
+    <span id="status-text" style="color:var(--muted)">Connecting…</span>
+    <button class="ctrl-btn running" id="ctrl-btn" onclick="togglePoller()">⏸ Stop Assignment</button>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('live')">📡 Live Feed</div>
+  <div class="tab" onclick="switchTab('roster')">📅 Shift Roster</div>
+  <div class="tab" onclick="switchTab('upload')">⬆ Upload Roster</div>
+  <div class="tab" onclick="switchTab('stats')">📊 Stats</div>
+  <div class="tab" onclick="switchTab('system')">⚙ System</div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     TAB 1 — LIVE FEED
+════════════════════════════════════════════ -->
+<div id="page-live" class="page active">
+  <div class="grid-2">
+
+    <!-- Left column -->
+    <div>
+      <div class="card">
+        <div class="card-title">Current Shift</div>
+        <div class="shift-name" id="shift-name">—</div>
+        <div class="shift-meta">
+          <span id="shift-start">—</span> → <span id="shift-end">—</span> IST
+        </div>
+        <div class="shift-meta" style="margin-top:6px">
+          Last poll: <span id="last-poll">—</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Next Poll In</div>
+        <div class="big-number" id="countdown-big">—</div>
+        <div class="big-label">seconds</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Assigned Today</div>
+        <div class="big-number" id="total-today" style="color:var(--green)">0</div>
+        <div class="big-label">tickets</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Engineers On Shift</div>
+        <div class="bar-legend">
+          <span><span class="legend-dot" style="background:var(--blue)"></span>This shift</span>
+          <span><span class="legend-dot" style="background:var(--purple)"></span>Today total</span>
+        </div>
+        <div id="engineers-list" style="margin-top:14px">
+          <div class="empty">No shift data yet</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: live log -->
+    <div>
+      <div class="card" style="height:100%">
+        <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+          <span>Live Assignment Feed</span>
+          <button class="btn btn-primary" style="padding:4px 12px;font-size:.75rem" onclick="downloadLog()">↓ Export CSV</button>
+        </div>
+        <div class="log-header">
+          <span>Time</span>
+          <span>Ticket #</span>
+          <span>Subject</span>
+          <span>Assigned To</span>
+          <span>✓</span>
+        </div>
+        <div class="log-wrap" id="log-body">
+          <div class="empty">Waiting for assignments…</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     TAB 2 — SHIFT ROSTER
+════════════════════════════════════════════ -->
+<div id="page-roster" class="page">
+  <div class="month-nav">
+    <button class="month-btn" onclick="rosterPrevMonth()">&#8592;</button>
+    <div class="month-label" id="roster-month-label">—</div>
+    <button class="month-btn" onclick="rosterNextMonth()">&#8594;</button>
+    <button class="month-btn" onclick="loadRoster(rosterMonth)">↻ Refresh</button>
+  </div>
+
+  <div class="card">
+    <div id="roster-loading" class="empty">Loading roster…</div>
+    <table class="roster-table" id="roster-table" style="display:none">
+      <thead>
+        <tr>
+          <th>Day</th>
+          <th>🌅 Morning (06:00–14:30)</th>
+          <th>🌞 Afternoon (14:00–22:30)</th>
+          <th>🌙 Night (22:00–06:30)</th>
+        </tr>
+      </thead>
+      <tbody id="roster-body"></tbody>
+    </table>
+    <div id="roster-empty" class="empty" style="display:none">
+      No roster found for this month. Upload one in the Upload tab.
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     TAB 3 — UPLOAD ROSTER
+════════════════════════════════════════════ -->
+<div id="page-upload" class="page">
+
+  <div class="upload-status" id="upload-status-cards">
+    <!-- filled by JS -->
+  </div>
+
+  <div class="card">
+    <div class="card-title">Upload Next Month's Roster CSV</div>
+
+    <div class="month-input-row">
+      <label style="font-size:.85rem;color:var(--muted)">Target month:</label>
+      <input type="month" id="upload-month" class="month-input">
+    </div>
+
+    <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="drop-icon">📂</div>
+      <div class="drop-text">
+        Drag &amp; drop your <code>roster_YYYY-MM.csv</code> here,
+        or <span>click to browse</span>
+      </div>
+      <div style="margin-top:10px;font-size:.75rem;color:var(--muted)" id="drop-filename"></div>
+    </div>
+    <input type="file" id="file-input" accept=".csv">
+
+    <div class="preview-box" id="preview-box"></div>
+
+    <div style="display:flex;gap:10px;align-items:center">
+      <button class="btn btn-success" onclick="uploadRoster()" id="upload-btn" disabled>⬆ Upload Roster</button>
+      <button class="btn" style="background:var(--surface);border:1px solid var(--border);color:var(--text)" onclick="clearUpload()">Clear</button>
+      <span style="font-size:.8rem;color:var(--muted)" id="upload-hint">Select a file first</span>
+    </div>
+
+    <div class="upload-msg" id="upload-msg"></div>
+
+    <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border)">
+      <div class="card-title">Expected CSV Format</div>
+      <pre style="font-family:monospace;font-size:.78rem;color:var(--subtext);background:#0d1117;padding:14px;border-radius:6px;border:1px solid var(--border)">day,morning,afternoon,night
+1,ENG001/ENG002,ENG003,ENG004/ENG005
+2,ENG001,ENG002/ENG003,ENG004
+3,ENG001/ENG002,ENG003,ENG004
+...
+31,ENG001,ENG002,ENG003/ENG004</pre>
+      <div style="margin-top:8px;font-size:.78rem;color:var(--muted)">
+        • Use engineer Zoho agent IDs (not names).<br>
+        • Separate multiple engineers per cell with <code>/</code>.<br>
+        • Leave a cell empty if no one is on that shift that day.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     TAB 4 — STATS
+════════════════════════════════════════════ -->
+<div id="page-stats" class="page">
+
+  <div class="stat-grid" id="stat-tiles">
+    <!-- filled by JS -->
+  </div>
+
+  <div class="card">
+    <div class="card-title">Per-Engineer Breakdown (Today)</div>
+    <div id="stats-engineers">
+      <div class="empty">No data yet</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════════
+     TAB 5 — SYSTEM
+════════════════════════════════════════════ -->
+<div id="page-system" class="page">
+
+  <div class="grid-2">
+    <div>
+      <div class="card">
+        <div class="card-title">Poller Status</div>
+        <div class="sys-row"><span class="sys-key">Status</span><span class="sys-val ok" id="sys-status">—</span></div>
+        <div class="sys-row"><span class="sys-key">Poll interval</span><span class="sys-val" id="sys-interval">30s</span></div>
+        <div class="sys-row"><span class="sys-key">Last poll</span><span class="sys-val" id="sys-last-poll">—</span></div>
+        <div class="sys-row"><span class="sys-key">Current shift</span><span class="sys-val" id="sys-shift">—</span></div>
+        <div class="sys-row"><span class="sys-key">Shift window</span><span class="sys-val" id="sys-window">—</span></div>
+        <div class="sys-row"><span class="sys-key">Roster dir</span><span class="sys-val" id="sys-roster-dir">—</span></div>
+        <div class="sys-row"><span class="sys-key">Current roster</span><span class="sys-val" id="sys-cur-roster">—</span></div>
+        <div class="sys-row"><span class="sys-key">Next roster</span><span class="sys-val" id="sys-next-roster">—</span></div>
+        <div class="error-box" id="error-box"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="card-title">About</div>
+        <div style="font-size:.85rem;color:var(--muted);line-height:1.7">
+          <p>SOC Ticket Assignment Automation runs a polling loop every 30 seconds,
+          fetches all unassigned <em>Open</em> tickets from the SOC department in Zoho Desk,
+          and assigns them to on-shift engineers in a round-robin fashion based on the monthly CSV roster.</p>
+          <br>
+          <p><strong style="color:var(--text)">Shift windows (IST):</strong></p>
+          <p>🌅 Morning &nbsp;&nbsp; 06:00–14:30 &nbsp;(assigns until 14:00)</p>
+          <p>🌞 Afternoon 14:00–22:30 &nbsp;(assigns until 22:00)</p>
+          <p>🌙 Night &nbsp;&nbsp;&nbsp;&nbsp; 22:00–06:30 &nbsp;(assigns until 06:00)</p>
+          <br>
+          <p>The incoming shift takes ownership at the start of the 30-minute overlap.
+          The round-robin counter resets at each shift change.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════
+     JAVASCRIPT
+════════════════════════════════════════════ -->
+<script>
+// ── State ──────────────────────────────────────────────────────
+let state = {};
+let localCountdown = 30;
+let assignments = [];   // full log for CSV export
+let rosterMonth = '';   // currently displayed roster month
+
+// ── Tab switching ───────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    const names = ['live','roster','upload','stats','system'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+
+  if (name === 'roster') {
+    if (!rosterMonth) rosterMonth = currentMonthStr();
+    loadRoster(rosterMonth);
+  }
+  if (name === 'upload') {
+    loadRosterStatus();
+  }
+}
+
+// ── Poller start/stop ───────────────────────────────────────────
+async function togglePoller() {
+  const btn    = document.getElementById('ctrl-btn');
+  const paused = btn.classList.contains('running'); // currently running → about to stop
+  const action = paused ? 'stop' : 'start';
+
+  btn.disabled = true;
+  try {
+    const resp = await fetch('/api/control', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ action }),
+    });
+    const data = await resp.json();
+    applyPollerState(data.paused);
+  } catch(e) {
+    console.error('Control error:', e);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function applyPollerState(paused) {
+  const btn = document.getElementById('ctrl-btn');
+  if (paused) {
+    btn.textContent = '▶ Resume Assignment';
+    btn.className   = 'ctrl-btn paused';
+    document.getElementById('status-dot').style.background = 'var(--yellow)';
+    document.getElementById('status-dot').classList.remove('dot-pulse');
+    document.getElementById('status-text').textContent = '⏸ PAUSED';
+  } else {
+    btn.textContent = '⏸ Stop Assignment';
+    btn.className   = 'ctrl-btn running';
+    document.getElementById('status-dot').style.background = 'var(--green)';
+    document.getElementById('status-dot').classList.add('dot-pulse');
+    document.getElementById('status-text').textContent = '● LIVE';
+  }
+}
+
+// ── Polling ─────────────────────────────────────────────────────
+async function fetchState() {
+  try {
+    const resp = await fetch('/api/state');
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    state = data;
+    updateUI(data);
+  } catch(e) {
+    document.getElementById('status-text').textContent = 'Connection lost';
+    document.getElementById('status-dot').style.background = 'var(--red)';
+  }
+}
+
+function updateUI(d) {
+  // ── Top bar ──
+  const shift = d.current_shift || '—';
+  document.getElementById('shift-pill-text').textContent = shift;
+  document.getElementById('countdown-top').textContent  = d.next_poll_in_secs ?? '—';
+  document.getElementById('total-top').textContent       = d.total_assigned_today ?? 0;
+  // Sync start/stop button with server paused state
+  applyPollerState(d.paused === true);
+  if (d.paused) {
+    document.getElementById('status-text').textContent = '⏸ PAUSED';
+  } else {
+    document.getElementById('status-text').textContent = d.status === 'running' ? '● LIVE' : d.status;
+  }
+
+  const statusDot = document.getElementById('status-dot');
+  const running = d.status === 'running' && !d.paused;
+  statusDot.style.background = d.paused ? 'var(--yellow)' : (running ? 'var(--green)' : 'var(--red)');
+  statusDot.classList.toggle('dot-pulse', running);
+
+  // Shift pill colour
+  const pill = document.getElementById('shift-pill');
+  pill.className = 'pill ' + shiftPillClass(shift.toLowerCase());
+
+  // ── Live tab ──
+  document.getElementById('shift-name').textContent   = shift;
+  document.getElementById('shift-start').textContent  = d.shift_starts_at || '—';
+  document.getElementById('shift-end').textContent    = d.shift_ends_at   || '—';
+  document.getElementById('last-poll').textContent    = d.last_poll_at ? fmtTime(d.last_poll_at) : '—';
+  document.getElementById('countdown-big').textContent = d.next_poll_in_secs ?? '—';
+  document.getElementById('total-today').textContent  = d.total_assigned_today ?? 0;
+  localCountdown = d.next_poll_in_secs ?? 30;
+
+  // Engineers
+  const engDiv = document.getElementById('engineers-list');
+  const engs = d.engineers || [];
+  if (engs.length > 0) {
+    const maxShift = Math.max(...engs.map(e => e.assigned_this_shift), 1);
+    const maxDay   = Math.max(...engs.map(e => e.assigned_today), 1);
+    engDiv.innerHTML = engs.map(e => `
+      <div class="eng-row">
+        <div class="eng-header">
+          <span class="eng-id">${e.id}</span>
+          <span class="eng-count">${e.assigned_this_shift} shift / ${e.assigned_today} today</span>
+        </div>
+        <div class="bar-bg" style="margin-bottom:3px">
+          <div class="bar-fill bar-shift" style="width:${pct(e.assigned_this_shift, maxShift)}%"></div>
+        </div>
+        <div class="bar-bg">
+          <div class="bar-fill bar-day" style="width:${pct(e.assigned_today, maxDay)}%"></div>
+        </div>
+      </div>`).join('');
+  } else {
+    engDiv.innerHTML = '<div class="empty">No engineers on shift</div>';
+  }
+
+  // Log
+  const logBody = document.getElementById('log-body');
+  const rows = d.recent_assignments || [];
+  if (rows.length > 0) {
+    // Merge into full assignments list for CSV export
+    rows.forEach(r => {
+      if (!assignments.find(a => a.ticket_id === r.ticket_id && a.at === r.at))
+        assignments.unshift(r);
+    });
+
+    logBody.innerHTML = rows.map(r => `
+      <div class="log-row">
+        <span class="log-time">${r.at}</span>
+        <span class="log-ticket">#${r.ticket_number || r.ticket_id}</span>
+        <span class="log-subject" title="${esc(r.subject)}">${esc(r.subject || '—')}</span>
+        <span class="log-eng">${r.assignee_id}</span>
+        <span class="${r.success ? 'log-ok' : 'log-err'}">${r.success ? '✓' : '✗'}</span>
+      </div>`).join('');
+  } else {
+    logBody.innerHTML = '<div class="empty">Waiting for assignments…</div>';
+  }
+
+  // ── Stats tab ──
+  updateStats(d);
+
+  // ── System tab ──
+  document.getElementById('sys-status').textContent    = d.status;
+  document.getElementById('sys-status').className      = 'sys-val ' + (d.status==='running'?'ok':'err');
+  document.getElementById('sys-last-poll').textContent = d.last_poll_at ? fmtTime(d.last_poll_at) : '—';
+  document.getElementById('sys-shift').textContent     = shift;
+  document.getElementById('sys-window').textContent    = `${d.shift_starts_at||'—'} → ${d.shift_ends_at||'—'}`;
+  document.getElementById('sys-roster-dir').textContent  = d.roster_dir || '—';
+  document.getElementById('sys-cur-roster').textContent  = d.current_month || '—';
+  document.getElementById('sys-next-roster').textContent = d.next_roster_ready
+    ? d.next_month + ' ✓' : (d.next_month || '—') + ' (not loaded)';
+
+  const errBox = document.getElementById('error-box');
+  if (d.last_error) {
+    errBox.textContent    = d.last_error;
+    errBox.style.display  = 'block';
+  } else {
+    errBox.style.display = 'none';
+  }
+}
+
+function updateStats(d) {
+  const tiles = document.getElementById('stat-tiles');
+  const engs  = d.daily_stats || d.engineers || [];
+  const total  = d.total_assigned_today || 0;
+
+  tiles.innerHTML = `
+    <div class="stat-tile">
+      <div class="stat-tile-label">Assigned Today</div>
+      <div class="stat-tile-value" style="color:var(--green)">${total}</div>
+      <div class="stat-tile-sub">tickets</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-tile-label">Current Shift</div>
+      <div class="stat-tile-value" style="color:var(--blue)">${d.current_shift || '—'}</div>
+      <div class="stat-tile-sub">${d.shift_starts_at||'—'} → ${d.shift_ends_at||'—'}</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-tile-label">Engineers On Shift</div>
+      <div class="stat-tile-value">${(d.engineers||[]).length}</div>
+      <div class="stat-tile-sub">active</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-tile-label">Avg Per Engineer</div>
+      <div class="stat-tile-value">${engs.length > 0 ? (total / engs.length).toFixed(1) : '—'}</div>
+      <div class="stat-tile-sub">tickets today</div>
+    </div>`;
+
+  const engStats = document.getElementById('stats-engineers');
+  if (engs.length > 0) {
+    const maxDay = Math.max(...engs.map(e => e.assigned_today), 1);
+    engStats.innerHTML = engs.map(e => `
+      <div class="eng-stat-row">
+        <div class="eng-stat-id">${e.id}</div>
+        <div class="eng-stat-bars">
+          <div class="bar-bg"><div class="bar-fill bar-day" style="width:${pct(e.assigned_today, maxDay)}%"></div></div>
+        </div>
+        <div class="eng-stat-vals"><span>${e.assigned_today}</span> today</div>
+      </div>`).join('');
+  } else {
+    engStats.innerHTML = '<div class="empty">No data yet</div>';
+  }
+}
+
+// ── Roster tab ──────────────────────────────────────────────────
+function currentMonthStr() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+}
+
+function rosterPrevMonth() {
+  const [y, m] = rosterMonth.split('-').map(Number);
+  rosterMonth = m === 1 ? `${y-1}-12` : `${y}-${String(m-1).padStart(2,'0')}`;
+  document.getElementById('roster-month-label').textContent = rosterMonth;
+  loadRoster(rosterMonth);
+}
+
+function rosterNextMonth() {
+  const [y, m] = rosterMonth.split('-').map(Number);
+  rosterMonth = m === 12 ? `${y+1}-01` : `${y}-${String(m+1).padStart(2,'0')}`;
+  document.getElementById('roster-month-label').textContent = rosterMonth;
+  loadRoster(rosterMonth);
+}
+
+async function loadRoster(month) {
+  rosterMonth = month;
+  document.getElementById('roster-month-label').textContent = month;
+  document.getElementById('roster-loading').style.display = 'block';
+  document.getElementById('roster-table').style.display   = 'none';
+  document.getElementById('roster-empty').style.display   = 'none';
+
+  try {
+    const resp = await fetch(`/api/roster?month=${month}`);
+    const data = await resp.json();
+
+    document.getElementById('roster-loading').style.display = 'none';
+
+    if (!data.loaded || !data.days || data.days.length === 0) {
+      document.getElementById('roster-empty').style.display = 'block';
+      return;
+    }
+
+    // Determine today's day and current shift for highlighting
+    const today = new Date();
+    const todayDay = today.getDate();
+    const todayMonth = currentMonthStr();
+    const curShift = (state.current_shift || '').toLowerCase();
+
+    const tbody = document.getElementById('roster-body');
+    tbody.innerHTML = data.days.map(row => {
+      const isToday = (month === todayMonth && row.day === todayDay);
+      let rowClass = '';
+      if (isToday) rowClass = 'today-row';
+
+      const mkChips = (ids, cls) => ids.length > 0
+        ? ids.map(id => `<span class="eng-chip ${cls}">${id}</span>`).join('')
+        : '<span style="color:var(--muted);font-size:.75rem">—</span>';
+
+      return `<tr class="${rowClass}">
+        <td class="day-col">${String(row.day).padStart(2,'0')}</td>
+        <td>${mkChips(row.morning,   'chip-morning')}</td>
+        <td>${mkChips(row.afternoon, 'chip-afternoon')}</td>
+        <td>${mkChips(row.night,     'chip-night')}</td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('roster-table').style.display = 'table';
+  } catch(e) {
+    document.getElementById('roster-loading').textContent = 'Error loading roster: ' + e.message;
+  }
+}
+
+// ── Upload tab ──────────────────────────────────────────────────
+async function loadRosterStatus() {
+  try {
+    const resp = await fetch('/api/roster/status');
+    const d    = await resp.json();
+    const cards = document.getElementById('upload-status-cards');
+    cards.innerHTML = `
+      <div class="status-card">
+        <div class="status-label">Current Month</div>
+        <div class="status-month">${d.current_month || '—'}</div>
+        <span class="status-badge ${d.current_ready ? 'pill pill-green' : 'pill pill-red'}">
+          ${d.current_ready ? '✓ Loaded' : '✗ Missing'}
+        </span>
+      </div>
+      <div class="status-card">
+        <div class="status-label">Next Month</div>
+        <div class="status-month">${d.next_month || '—'}</div>
+        <span class="status-badge ${d.next_ready ? 'pill pill-green' : 'pill pill-yellow'}">
+          ${d.next_ready ? '✓ Loaded' : '⚠ Not uploaded yet'}
+        </span>
+      </div>`;
+
+    // Pre-fill month input with next month
+    if (d.next_month) {
+      document.getElementById('upload-month').value = d.next_month;
+    }
+  } catch(e) {}
+}
+
+let pendingCsvContent = '';
+
+document.getElementById('file-input').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (file) readCsvFile(file);
+});
+
+const dropZone = document.getElementById('drop-zone');
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) readCsvFile(file);
+});
+
+function readCsvFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    pendingCsvContent = ev.target.result;
+    document.getElementById('drop-filename').textContent = '📄 ' + file.name;
+
+    // Try to infer month from filename: roster_YYYY-MM.csv
+    const match = file.name.match(/roster[_-](\d{4}-\d{2})\.csv/i);
+    if (match) document.getElementById('upload-month').value = match[1];
+
+    const preview = document.getElementById('preview-box');
+    preview.textContent = pendingCsvContent.slice(0, 800) + (pendingCsvContent.length > 800 ? '\n…' : '');
+    preview.style.display = 'block';
+
+    document.getElementById('upload-btn').disabled = false;
+    document.getElementById('upload-hint').textContent = `${file.name} ready to upload`;
+    document.getElementById('upload-msg').style.display = 'none';
+  };
+  reader.readAsText(file);
+}
+
+async function uploadRoster() {
+  const month = document.getElementById('upload-month').value;
+  if (!month) { showUploadMsg('Please select a target month.', false); return; }
+  if (!pendingCsvContent) { showUploadMsg('No file selected.', false); return; }
+
+  document.getElementById('upload-btn').disabled = true;
+  document.getElementById('upload-btn').textContent = 'Uploading…';
+
+  try {
+    const resp = await fetch('/api/roster/upload', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ month, content: pendingCsvContent }),
+    });
+    const data = await resp.json();
+    showUploadMsg(data.message, data.success);
+    if (data.success) loadRosterStatus();
+  } catch(e) {
+    showUploadMsg('Upload failed: ' + e.message, false);
+  } finally {
+    document.getElementById('upload-btn').disabled = false;
+    document.getElementById('upload-btn').textContent = '⬆ Upload Roster';
+  }
+}
+
+function showUploadMsg(msg, ok) {
+  const el = document.getElementById('upload-msg');
+  el.textContent    = msg;
+  el.className      = 'upload-msg ' + (ok ? 'ok' : 'err');
+  el.style.display  = 'block';
+}
+
+function clearUpload() {
+  pendingCsvContent = '';
+  document.getElementById('file-input').value      = '';
+  document.getElementById('drop-filename').textContent = '';
+  document.getElementById('preview-box').style.display = 'none';
+  document.getElementById('upload-btn').disabled   = true;
+  document.getElementById('upload-hint').textContent = 'Select a file first';
+  document.getElementById('upload-msg').style.display = 'none';
+}
+
+// ── Export CSV ──────────────────────────────────────────────────
+function downloadLog() {
+  if (!assignments.length) return;
+  const header = 'Time,Ticket ID,Ticket Number,Subject,Assigned To,Success\n';
+  const rows   = assignments.map(a =>
+    [a.at, a.ticket_id, a.ticket_number, `"${(a.subject||'').replace(/"/g,'""')}"`, a.assignee_id, a.success ? 'Yes' : 'No'].join(',')
+  ).join('\n');
+  const blob = new Blob([header + rows], { type: 'text/csv' });
+  const url  = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href     = url;
+  link.download = `assignments_${new Date().toISOString().slice(0,10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Helpers ─────────────────────────────────────────────────────
+function shiftPillClass(shift) {
+  if (shift.includes('morning'))   return 'pill-green';
+  if (shift.includes('afternoon')) return 'pill-yellow';
+  if (shift.includes('night'))     return 'pill-blue';
+  return 'pill-blue';
+}
+
+function pct(val, max) { return max > 0 ? Math.round(val / max * 100) : 0; }
+function esc(s) { return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmtTime(iso) {
+  try { return new Date(iso).toLocaleTimeString(); } catch(e) { return iso; }
+}
+
+// ── Kick off ─────────────────────────────────────────────────────
+fetchState();
+setInterval(fetchState, 5000);
+
+// Local countdown tick
+setInterval(() => {
+  localCountdown = Math.max(0, localCountdown - 1);
+  document.getElementById('countdown-big').textContent = localCountdown;
+  document.getElementById('countdown-top').textContent = localCountdown;
+}, 1000);
+</script>
+</body>
+</html>

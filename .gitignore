@@ -1,0 +1,20 @@
+# Rust build output
+/target/
+
+# Environment — contains secrets, never commit
+.env
+
+# Round-robin state (auto-managed, no need to version)
+state.json
+
+# Roster CSVs (managed operationally, keep out of repo)
+roster_*.csv
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.iml
